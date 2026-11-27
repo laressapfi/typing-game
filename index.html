@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>단톡방 타자게임</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gothic+A1:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 장난스럽고 빠른 2000년대 PC 채팅방의 향수, 그러나 깔끔하게
+   IDEA: 옛 채팅 클라이언트 창 — 출제봇이 말풍선으로 문장을 내고, 아래 입력줄에 따라 친다
+   PICTURE: 게임 창 자체가 첫 화면의 그림 (타이틀바, 말풍선, 입력줄, 실시간 계기)
+   COLOUR and TYPE: 코발트 바탕 + 흰 창 + 핫핑크 강조 / Black Han Sans 제목·숫자, Gothic A1 본문
+   LAYOUT: 상단 코발트 밴드 안에 창 하나, 그 아래 진행 방법 3줄 */
+:root{color-scheme:light dark;
+--band:light-dark(#1f3fd1,#0b1250);--bg:light-dark(#ffffff,#0a0d2a);--win:light-dark(#ffffff,#151a46);
+--ink:light-dark(#141733,#eef0ff);--mute:light-dark(#5b6082,#a3a8d6);--line:light-dark(#dfe3f5,#2a3070);
+--bar:light-dark(#e9edff,#1d2360);--hot:#ff3d7f;--ok:light-dark(#1f3fd1,#8fa6ff);--bad:light-dark(#ffe0ea,#5a1530);--badink:light-dark(#c0124d,#ff9cbd)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Gothic A1",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.top{background:var(--band);color:#fff}
+.wrap{max-width:860px;margin:0 auto}
+h1{font:400 clamp(34px,6vw,52px)/1.05 "Black Han Sans",sans-serif;margin:0 0 6px;text-wrap:balance}
+.sub{margin:0 0 22px;color:#d6dcff}
+.win{background:var(--win);color:var(--ink);border-radius:14px;box-shadow:0 18px 40px rgba(5,10,60,.35);overflow:hidden}
+.tbar{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--bar);border-bottom:1px solid var(--line);font-weight:600;font-size:14px}
+.dots{display:flex;gap:6px}.dots i{width:11px;height:11px;border-radius:50%;background:var(--line)}.dots i:first-child{background:var(--hot)}
+.tbar .r{margin-inline-start:auto;color:var(--mute);font-weight:400}
+.body{padding:clamp(16px,3vw,28px)}
+.hide{display:none!important}
+label{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
+input{font:inherit;font-size:16px;width:100%;padding:12px 14px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:48px}
+input:focus{outline:none;border-color:var(--ok)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:18px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+button{font:inherit;font-weight:800;font-size:16px;min-height:48px;padding:0 20px;border-radius:10px;border:2px solid var(--ok);background:var(--ok);color:var(--win);cursor:pointer}
+button.ghost{background:transparent;color:var(--ok)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.note{color:var(--mute);font-size:14px;margin:12px 0 0}
+.who{font-size:13px;color:var(--mute);margin:0 0 6px}
+.bubble{background:var(--bar);border-radius:4px 18px 18px 18px;padding:18px 20px;font-size:clamp(19px,3.2vw,25px);line-height:1.6;user-select:none;-webkit-user-select:none;word-break:keep-all;overflow-wrap:anywhere;margin-bottom:18px}
+.bubble span.ok{color:var(--ok)}.bubble span.bad{background:var(--bad);color:var(--badink);border-radius:3px}
+.bubble span.cur{border-bottom:3px solid var(--hot)}
+.bubble span.todo{opacity:.55}
+.meters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0 0}
+.m{border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.m b{display:block;font:400 clamp(22px,4vw,30px)/1.1 "Black Han Sans",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.m small{color:var(--mute);font-size:13px}
+.prog{height:6px;background:var(--line);border-radius:3px;margin:14px 0 0;overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--hot);transition:width .3s}
+.inrow{display:flex;gap:10px}.inrow input{flex:1}
+.flash{color:var(--hot);font-weight:600;font-size:14px;min-height:1.5em;margin:8px 0 0}
+.big{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin:0 0 16px}
+.big b{font:400 clamp(48px,10vw,76px)/1 "Black Han Sans",sans-serif;color:var(--hot)}
+.big span{color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:0 0 18px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.copybox{width:100%;font-size:14px;margin-top:10px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;max-width:860px;margin:0 auto}
+.steps h2{font:400 22px/1.2 "Black Han Sans",sans-serif;margin:0 0 6px;color:var(--ok)}
+.steps p{margin:0;color:var(--mute);font-size:15px}
+@media(max-width:600px){.grid,.steps{grid-template-columns:minmax(0,1fr)}.meters{grid-template-columns:repeat(2,minmax(0,1fr))}.inrow{flex-wrap:wrap}.inrow button{width:100%}
+table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;color:var(--mute)}}
+@media(prefers-reduced-motion:reduce){.prog i{transition:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section class="band top">
+ <div class="wrap">
+  <h1>단톡방 타자게임</h1>
+  <p class="sub">방장이 코드 하나를 카톡에 올리면, 모두 같은 문장 5개로 겨룹니다.</p>
+
+  <div class="win">
+   <div class="tbar"><span class="dots"><i></i><i></i><i></i></span><span id="title">대기실</span><span class="r" id="tright">문장 5개</span></div>
+
+   <div class="body" id="setup">
+    <div class="grid">
+     <div><label for="name">닉네임</label><input id="name" maxlength="12" placeholder="예: 독수리타법" autocomplete="nickname"></div>
+     <div><label for="code">게임 코드 (숫자 4자리)</label><input id="code" inputmode="numeric" maxlength="4" placeholder="예: 4821" autocomplete="off"></div>
+    </div>
+    <div class="row">
+     <button id="go">시작하기</button>
+     <button class="ghost" id="newcode">새 코드 만들기</button>
+    </div>
+    <p class="flash" id="sflash"></p>
+    <p class="note">같은 코드를 넣은 사람은 모두 같은 문장이 같은 순서로 나와요. 시간은 첫 글자를 치는 순간부터 잽니다.</p>
+   </div>
+
+   <div class="body hide" id="play">
+    <p class="who">출제봇</p>
+    <div class="bubble" id="target" aria-live="polite"></div>
+    <div class="inrow">
+     <input id="typing" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="위 문장을 그대로 치고 Enter" aria-label="문장 입력">
+     <button id="submit">제출</button>
+    </div>
+    <p class="flash" id="pflash"></p>
+    <div class="meters">
+     <div class="m"><b id="mspd">0</b><small>타/분</small></div>
+     <div class="m"><b id="macc">100%</b><small>정확도</small></div>
+     <div class="m"><b id="mtime">0.0초</b><small>시간</small></div>
+     <div class="m"><b id="mnum">1/5</b><small>문장</small></div>
+    </div>
+    <div class="prog"><i id="prog"></i></div>
+   </div>
+
+   <div class="body hide" id="result">
+    <div class="big"><b id="rscore">0</b><span id="rsum"></span></div>
+    <table class="stack">
+     <thead><tr><th>문장</th><th class="n">타수</th><th class="n">정확도</th><th class="n">시간</th></tr></thead>
+     <tbody id="rows"></tbody>
+    </table>
+    <div class="row">
+     <button id="copy">결과 복사해서 카톡에 올리기</button>
+     <button class="ghost" id="again">같은 코드로 다시</button>
+     <button class="ghost" id="home">처음으로</button>
+    </div>
+    <input class="copybox hide" id="copybox" readonly aria-label="복사할 결과">
+    <p class="flash" id="rflash"></p>
+    <p class="note" id="best"></p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="steps">
+  <div><h2>1. 코드 올리기</h2><p>방장이 ‘새 코드 만들기’를 누르고 나온 4자리 숫자와 이 페이지 링크를 카톡방에 올려요.</p></div>
+  <div><h2>2. 동시에 치기</h2><p>모두 같은 코드를 넣고 문장 5개를 쳐요. 붙여넣기는 막혀 있고, 틀린 글자는 빨갛게 보여요.</p></div>
+  <div><h2>3. 결과 붙이기</h2><p>끝나면 ‘결과 복사’를 눌러 카톡방에 붙여넣으세요. 점수가 가장 높은 사람이 1등이에요.</p></div>
+ </div>
+</section>
+
+<script>
+{
+const POOL=["가는 말이 고와야 오는 말이 곱다.","천 리 길도 한 걸음부터 시작한다.","소 잃고 외양간 고치지 말고 미리미리 준비하자.","오늘 점심은 김치찌개에 계란말이를 먹고 싶다.","비 오는 날에는 따뜻한 커피 한 잔이 최고다.","주말에는 늦잠을 자고 동네 공원을 산책했다.","퇴근길 지하철은 언제나 사람으로 가득하다.","세 살 버릇 여든까지 간다는 말은 사실이었다.","낮말은 새가 듣고 밤말은 쥐가 듣는다.","고래 싸움에 새우 등 터진다.","우리 팀은 이번 분기 목표를 무사히 달성했다.","회의는 짧게, 결론은 분명하게 정리합시다.","창밖으로 첫눈이 소복소복 내리기 시작했다.","휴대폰 배터리가 십 퍼센트밖에 남지 않았다.","라면은 물이 끓을 때 면과 스프를 같이 넣는다.","타자는 손가락보다 마음이 먼저 빨라야 한다.","백지장도 맞들면 낫다고 하니 같이 해 보자.","등잔 밑이 어둡다더니 안경이 머리 위에 있었다.","시작이 반이라는 말을 믿고 일단 해 보았다.","김장철이 되면 온 가족이 모여 배추를 절인다.","버스를 놓쳐서 다음 차를 십오 분이나 기다렸다.","친구에게 빌린 책을 아직도 돌려주지 못했다.","겨울 바다는 생각보다 훨씬 조용하고 맑았다.","빨리 가려면 혼자 가고 멀리 가려면 함께 가라.","엑셀 파일을 저장하지 않고 닫아 버렸다.","새해에는 운동을 꾸준히 하겠다고 다짐했다.","떡볶이는 역시 학교 앞 분식집이 제일 맛있다.","원숭이도 나무에서 떨어질 때가 있다.","하늘이 무너져도 솟아날 구멍이 있다.","밤새 내린 비에 벚꽃이 거의 다 떨어졌다.","택배 기사님이 문 앞에 상자를 두고 가셨다.","오랜만에 동창들과 만나 밤늦게까지 웃었다.","냉장고에 남은 재료로 볶음밥을 만들었다.","꿩 먹고 알 먹고 도랑 치고 가재 잡는다.","모니터 밝기를 낮추니 눈이 훨씬 편해졌다.","다음 역은 시청, 내리실 문은 왼쪽입니다.","할머니 댁 마당에는 감나무가 한 그루 있다.","아는 길도 물어 가라는 말이 괜히 있는 게 아니다.","불금에는 치킨과 함께 영화를 한 편 본다.","작은 습관이 모여 결국 큰 차이를 만든다."];
+const N=5,$=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+function rng(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function pick(code){const r=rng(code*2654435761),a=POOL.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,N)}
+const CV=new Set([9,10,11,14,15,16,19]),CF=new Set([3,5,6,9,10,11,12,13,14,15,18]);
+function strokes(s){let n=0;for(const ch of s){const c=ch.charCodeAt(0);if(c>=0xAC00&&c<=0xD7A3){const i=c-0xAC00,jong=i%28,jung=Math.floor(i/28)%21;n+=1+(CV.has(jung)?2:1)+(jong?(CF.has(jong)?2:1):0)}else n+=1}return n}
+function lev(a,b){a=[...a];b=[...b];let p=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[b.length]}
+function accOf(t,v){return t.length?Math.max(0,1-lev(t,v)/[...t].length):1}
+
+let code=0,list=[],idx=0,t0=0,composing=false,pending=false,done=false,res=[],timer=0,flagged=false;
+const inp=$("typing"),tgt=$("target");
+$("name").value=store.get("tg-name")||"";
+const h=location.hash.match(/^#r(\d{4})$/);if(h)$("code").value=h[1];
+$("code").addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,4)});
+$("newcode").addEventListener("click",()=>{const c=1000+Math.floor(Math.random()*9000);$("code").value=c;$("sflash").textContent="코드 "+c+" 를 카톡방에 올리고 다 같이 시작하세요."});
+function show(id){for(const s of ["setup","play","result"])$(s).classList.toggle("hide",s!==id)}
+function start(){
+ const name=$("name").value.trim(),c=$("code").value;
+ if(!name){$("sflash").textContent="닉네임을 먼저 적어 주세요.";$("name").focus();return}
+ if(!/^\d{4}$/.test(c)){$("sflash").textContent="게임 코드는 숫자 4자리예요. 없으면 ‘새 코드 만들기’를 누르세요.";$("code").focus();return}
+ store.set("tg-name",name);code=+c;list=pick(code);idx=0;res=[];flagged=false;
+ try{history.replaceState(null,"","#r"+c)}catch(e){}
+ $("title").textContent="게임 코드 "+c;$("tright").textContent=name;show("play");load();
+}
+$("go").addEventListener("click",start);
+for(const id of ["name","code"])$(id).addEventListener("keydown",e=>{if(e.key==="Enter")start()});
+function load(){
+ inp.value="";t0=0;done=false;pending=false;$("pflash").textContent="";
+ $("mnum").textContent=(idx+1)+"/"+N;$("prog").style.width=(idx/N*100)+"%";
+ paint();meters();inp.focus();
+}
+function paint(){
+ const t=[...list[idx]],v=[...inp.value];
+ tgt.innerHTML=t.map((ch,i)=>{let k="todo";if(i<v.length){k=(i===v.length-1&&composing)?"cur":(v[i]===ch?"ok":"bad")}else if(i===v.length)k="todo cur";return '<span class="'+k+'">'+(ch===" "?"&nbsp;":ch.replace(/&/g,"&amp;").replace(/</g,"&lt;"))+"</span>"}).join("");
+}
+function elapsed(){return t0?(performance.now()-t0)/1000:0}
+function meters(){
+ const s=elapsed(),v=inp.value;
+ $("mtime").textContent=s.toFixed(1)+"초";
+ $("mspd").textContent=s>0.5?Math.round(strokes(v)/s*60):0;
+ const t=list[idx]||"",part=[...t].slice(0,[...v].length).join("");
+ $("macc").textContent=v?Math.round(accOf(part,v)*100)+"%":"100%";
+}
+function tick(){meters();timer=t0&&!done?requestAnimationFrame(tick):0}
+function begin(){if(!t0){t0=performance.now();timer=requestAnimationFrame(tick)}}
+inp.addEventListener("keydown",e=>{
+ if(e.key==="Enter"){e.preventDefault();if(e.isComposing||e.keyCode===229){pending=true;return}submit();return}
+ if(!["Shift","Tab","Alt","Control","Meta","CapsLock"].includes(e.key))begin();
+});
+inp.addEventListener("compositionstart",()=>{composing=true;begin()});
+inp.addEventListener("compositionend",()=>{composing=false;paint();if(pending){pending=false;setTimeout(submit,0)}});
+let lastLen=0;
+inp.addEventListener("input",e=>{
+ begin();
+ if(e.inputType==="insertFromPaste"||e.inputType==="insertFromDrop"){inp.value="";paint();$("pflash").textContent="붙여넣기는 안 돼요. 직접 쳐 주세요.";return}
+ const L=[...inp.value].length;if(!composing&&L-lastLen>3&&e.inputType!=="insertCompositionText"){flagged=true}
+ lastLen=L;paint();meters();
+ if(!composing&&inp.value===list[idx])submit();
+});
+for(const ev of ["paste","drop"])inp.addEventListener(ev,e=>{e.preventDefault();$("pflash").textContent="붙여넣기는 안 돼요. 직접 쳐 주세요."});
+for(const ev of ["copy","cut","contextmenu"])tgt.addEventListener(ev,e=>e.preventDefault());
+$("submit").addEventListener("click",()=>{submit();inp.focus()});
+function submit(){
+ if(done)return;const v=inp.value;
+ if(!v.trim()){$("pflash").textContent="아직 아무것도 안 쳤어요.";return}
+ done=true;const s=Math.max(elapsed(),0.5),acc=accOf(list[idx],v),spd=Math.round(strokes(v)/s*60);
+ res.push({t:list[idx],spd,acc,s});lastLen=0;idx++;
+ if(idx<N)load();else finish();
+}
+function finish(){
+ $("prog").style.width="100%";
+ const spd=Math.round(res.reduce((a,r)=>a+r.spd,0)/N),acc=res.reduce((a,r)=>a+r.acc,0)/N,score=Math.round(spd*acc*acc),tot=res.reduce((a,r)=>a+r.s,0);
+ $("rscore").textContent=score+"점";
+ $("rsum").textContent="평균 "+spd+"타 · 정확도 "+(acc*100).toFixed(1)+"% · 총 "+tot.toFixed(1)+"초";
+ $("rows").innerHTML=res.map(r=>"<tr><td>"+r.t.replace(/&/g,"&amp;").replace(/</g,"&lt;")+"</td><td class=n>"+r.spd+"타</td><td class=n>"+Math.round(r.acc*100)+"%</td><td class=n>"+r.s.toFixed(1)+"초</td></tr>").join("");
+ const name=$("name").value.trim();
+ const txt="[타자게임 "+code+"] "+name+" "+score+"점 (평균 "+spd+"타, 정확도 "+(acc*100).toFixed(1)+"%)"+(flagged?" *입력 확인 필요":"");
+ $("copybox").value=txt;$("copybox").classList.add("hide");$("rflash").textContent=flagged?"한 번에 여러 글자가 들어온 적이 있어 결과에 표시가 붙었어요.":"";
+ const key="tg-best-"+code,prev=+store.get(key)||0;if(score>prev)store.set(key,score);
+ $("best").textContent=prev?(score>prev?"이 코드 내 최고 기록 경신! (이전 "+prev+"점)":"이 코드 내 최고 기록: "+prev+"점"):"점수 = 평균 타수 × 정확도². 오타가 많으면 크게 깎여요.";
+ show("result");$("copy").focus();
+}
+$("copy").addEventListener("click",async()=>{
+ const t=$("copybox").value;
+ try{await navigator.clipboard.writeText(t);$("rflash").textContent="복사했어요. 카톡방에 붙여넣으세요."}
+ catch(e){const b=$("copybox");b.classList.remove("hide");b.focus();b.select();$("rflash").textContent="아래 글을 길게 눌러 복사해 주세요."}
+});
+$("again").addEventListener("click",()=>{$("code").value=code;start()});
+$("home").addEventListener("click",()=>{show("setup");$("title").textContent="대기실";$("tright").textContent="문장 5개"});
+}
+</script>
+</body>
+</html>
