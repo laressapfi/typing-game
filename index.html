@@ -36,6 +36,8 @@ input:focus{outline:none;border-color:var(--ok)}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:18px}
 .row{display:flex;flex-wrap:wrap;gap:10px}
 button{font:inherit;font-weight:800;font-size:16px;min-height:48px;padding:0 20px;border-radius:10px;border:2px solid var(--ok);background:var(--ok);color:var(--win);cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+.hint{font-size:13px;margin:6px 0 0;color:var(--mute);min-height:1.4em}.hint.bad{color:var(--hot);font-weight:600}
 button.ghost{background:transparent;color:var(--ok)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 .note{color:var(--mute);font-size:14px;margin:12px 0 0}
@@ -59,12 +61,27 @@ th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertic
 th{font-size:13px;color:var(--mute);font-weight:600}
 td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .copybox{width:100%;font-size:14px;margin-top:10px}
+.board{border-top:1px solid var(--line)}
+.board h3{font:400 20px/1.2 "Black Han Sans",sans-serif;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.board h3 small{font:400 13px "Gothic A1",sans-serif;color:var(--mute)}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--hot);margin-inline-end:4px;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.rank{list-style:none;margin:0;padding:0}
+.rank li{display:grid;grid-template-columns:2.4em minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 12px;border-radius:10px}
+.rank li:nth-child(odd){background:var(--bar)}
+.rank li.me{outline:2px solid var(--hot)}
+.rank .no{font:400 22px/1 "Black Han Sans",sans-serif;color:var(--ok)}
+.rank li:first-child .no{color:var(--hot)}
+.rank .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank .nm small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.rank .sc{font:400 22px/1 "Black Han Sans",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.empty{color:var(--mute);margin:0}
 .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;max-width:860px;margin:0 auto}
 .steps h2{font:400 22px/1.2 "Black Han Sans",sans-serif;margin:0 0 6px;color:var(--ok)}
 .steps p{margin:0;color:var(--mute);font-size:15px}
 @media(max-width:600px){.grid,.steps{grid-template-columns:minmax(0,1fr)}.meters{grid-template-columns:repeat(2,minmax(0,1fr))}.inrow{flex-wrap:wrap}.inrow button{width:100%}
 table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;color:var(--mute)}}
-@media(prefers-reduced-motion:reduce){.prog i{transition:none}}
+@media(prefers-reduced-motion:reduce){.prog i{transition:none}.live{animation:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -79,7 +96,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 
    <div class="body" id="setup">
     <div class="grid">
-     <div><label for="name">닉네임</label><input id="name" maxlength="12" placeholder="예: 독수리타법" autocomplete="nickname"></div>
+     <div><label for="name">닉네임</label><input id="name" maxlength="12" placeholder="예: 독수리타법" autocomplete="nickname"><p class="hint" id="nhint" aria-live="polite"></p></div>
      <div><label for="code">게임 코드 (숫자 4자리)</label><input id="code" inputmode="numeric" maxlength="4" placeholder="예: 4821" autocomplete="off"></div>
     </div>
     <div class="row">
@@ -122,6 +139,12 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <p class="flash" id="rflash"></p>
     <p class="note" id="best"></p>
    </div>
+
+   <div class="body board hide" id="board">
+    <h3><span><span class="live" aria-hidden="true"></span>실시간 순위 TOP 5</span><small id="bcode"></small></h3>
+    <ol class="rank" id="rank"></ol>
+    <p class="empty hide" id="bempty">아직 기록이 없어요. 첫 1등이 되어 보세요.</p>
+   </div>
   </div>
  </div>
 </section>
@@ -130,12 +153,23 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
  <div class="steps">
   <div><h2>1. 코드 올리기</h2><p>방장이 ‘새 코드 만들기’를 누르고 나온 4자리 숫자와 이 페이지 링크를 카톡방에 올려요.</p></div>
   <div><h2>2. 동시에 치기</h2><p>모두 같은 코드를 넣고 문장 5개를 쳐요. 붙여넣기는 막혀 있고, 틀린 글자는 빨갛게 보여요.</p></div>
-  <div><h2>3. 결과 붙이기</h2><p>끝나면 ‘결과 복사’를 눌러 카톡방에 붙여넣으세요. 점수가 가장 높은 사람이 1등이에요.</p></div>
+  <div><h2>3. 순위 확인</h2><p>끝나면 점수가 순위표에 자동으로 올라가요. 같은 코드의 1~5위가 실시간으로 바뀌고, 다시 하면 내 최고 점수만 남아요.</p></div>
  </div>
 </section>
 
 <script>
 {
+/* ▼▼ Firebase 설정: 콘솔에서 복사한 firebaseConfig 값을 여기에 붙여넣으세요 ▼▼ */
+const FIREBASE_CONFIG={
+  apiKey: "AIzaSyBsNqFfFvQc5jNsMoRVGIZLfnlVgNEg1Fg",
+  authDomain: "typing-game-f9453.firebaseapp.com",
+  databaseURL: "https://typing-game-f9453-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "typing-game-f9453",
+  storageBucket: "typing-game-f9453.firebasestorage.app",
+  messagingSenderId: "232098569867",
+  appId: "1:232098569867:web:d14fbe1be0f6f0a7a43e8e"
+};
+/* ▲▲ databaseURL이 비어 있으면 순위표 없이 결과 복사만 동작합니다 ▲▲ */
 const POOL=["가는 말이 고와야 오는 말이 곱다.","천 리 길도 한 걸음부터 시작한다.","소 잃고 외양간 고치지 말고 미리미리 준비하자.","오늘 점심은 김치찌개에 계란말이를 먹고 싶다.","비 오는 날에는 따뜻한 커피 한 잔이 최고다.","주말에는 늦잠을 자고 동네 공원을 산책했다.","퇴근길 지하철은 언제나 사람으로 가득하다.","세 살 버릇 여든까지 간다는 말은 사실이었다.","낮말은 새가 듣고 밤말은 쥐가 듣는다.","고래 싸움에 새우 등 터진다.","우리 팀은 이번 분기 목표를 무사히 달성했다.","회의는 짧게, 결론은 분명하게 정리합시다.","창밖으로 첫눈이 소복소복 내리기 시작했다.","휴대폰 배터리가 십 퍼센트밖에 남지 않았다.","라면은 물이 끓을 때 면과 스프를 같이 넣는다.","타자는 손가락보다 마음이 먼저 빨라야 한다.","백지장도 맞들면 낫다고 하니 같이 해 보자.","등잔 밑이 어둡다더니 안경이 머리 위에 있었다.","시작이 반이라는 말을 믿고 일단 해 보았다.","김장철이 되면 온 가족이 모여 배추를 절인다.","버스를 놓쳐서 다음 차를 십오 분이나 기다렸다.","친구에게 빌린 책을 아직도 돌려주지 못했다.","겨울 바다는 생각보다 훨씬 조용하고 맑았다.","빨리 가려면 혼자 가고 멀리 가려면 함께 가라.","엑셀 파일을 저장하지 않고 닫아 버렸다.","새해에는 운동을 꾸준히 하겠다고 다짐했다.","떡볶이는 역시 학교 앞 분식집이 제일 맛있다.","원숭이도 나무에서 떨어질 때가 있다.","하늘이 무너져도 솟아날 구멍이 있다.","밤새 내린 비에 벚꽃이 거의 다 떨어졌다.","택배 기사님이 문 앞에 상자를 두고 가셨다.","오랜만에 동창들과 만나 밤늦게까지 웃었다.","냉장고에 남은 재료로 볶음밥을 만들었다.","꿩 먹고 알 먹고 도랑 치고 가재 잡는다.","모니터 밝기를 낮추니 눈이 훨씬 편해졌다.","다음 역은 시청, 내리실 문은 왼쪽입니다.","할머니 댁 마당에는 감나무가 한 그루 있다.","아는 길도 물어 가라는 말이 괜히 있는 게 아니다.","불금에는 치킨과 함께 영화를 한 편 본다.","작은 습관이 모여 결국 큰 차이를 만든다."];
 const N=5,$=id=>document.getElementById(id);
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
@@ -150,19 +184,83 @@ let code=0,list=[],idx=0,t0=0,composing=false,pending=false,done=false,res=[],ti
 const inp=$("typing"),tgt=$("target");
 $("name").value=store.get("tg-name")||"";
 const h=location.hash.match(/^#r(\d{4})$/);if(h)$("code").value=h[1];
-$("code").addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,4)});
-$("newcode").addEventListener("click",()=>{const c=1000+Math.floor(Math.random()*9000);$("code").value=c;$("sflash").textContent="코드 "+c+" 를 카톡방에 올리고 다 같이 시작하세요."});
-function show(id){for(const s of ["setup","play","result"])$(s).classList.toggle("hide",s!==id)}
-function start(){
+$("code").addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,4);if(e.target.value.length===4)watch(e.target.value)});
+$("newcode").addEventListener("click",()=>{const c=1000+Math.floor(Math.random()*9000);$("code").value=c;watch(c);$("sflash").textContent="코드 "+c+" 를 카톡방에 올리고 다 같이 시작하세요."});
+const FBV="10.12.2";let fbP=null,unsub=null,watching="",view="setup";
+function fbInit(){
+ if(!FIREBASE_CONFIG.databaseURL)return Promise.resolve(null);
+ const u=f=>import("https://www.gstatic.com/firebasejs/"+FBV+"/firebase-"+f+".js");
+ if(!fbP)fbP=Promise.all([u("app"),u("database"),u("auth")]).then(async([a,d,au])=>{
+  const app=a.initializeApp(FIREBASE_CONFIG),cred=await au.signInAnonymously(au.getAuth(app));
+  return {d,db:d.getDatabase(app),uid:cred.user.uid};
+ }).catch(e=>{console.error(e);return null});
+ return fbP;
+}
+function nkey(n){return encodeURIComponent(n.normalize("NFC").toLowerCase()).replace(/\./g,"%2E")}
+async function nameState(name){
+ const fb=await fbInit();if(!fb)return "skip";
+ try{const v=(await fb.d.get(fb.d.ref(fb.db,"names/"+nkey(name)))).val();return v===null?"free":v===fb.uid?"mine":"taken"}
+ catch(e){console.error(e);return "error"}
+}
+async function claimName(name){
+ const fb=await fbInit();if(!fb)return "skip";
+ try{const r=await fb.d.runTransaction(fb.d.ref(fb.db,"names/"+nkey(name)),cur=>(cur===null||cur===fb.uid)?fb.uid:undefined);return(r.committed&&r.snapshot.val()===fb.uid)?"ok":"taken"}
+ catch(e){console.error(e);return "error"}
+}
+const takenMsg=n=>"‘"+n+"’은(는) 이미 다른 사람이 쓰는 닉네임이에요. 다른 닉네임을 써 주세요.";
+async function hintName(){
+ const n=$("name").value.trim(),el=$("nhint");if(!n){el.textContent="";el.classList.remove("bad");return}
+ const s=await nameState(n);if($("name").value.trim()!==n)return;
+ el.classList.toggle("bad",s==="taken");
+ el.textContent=s==="taken"?takenMsg(n):s==="mine"?"이 기기에 등록된 내 닉네임이에요.":s==="free"?"사용할 수 있어요. 시작하면 내 닉네임으로 등록돼요.":"";
+}
+function boardVis(){$("board").classList.toggle("hide",!(unsub&&view!=="play"))}
+function drawBoard(a){
+ const ol=$("rank"),me=$("name").value.trim();ol.textContent="";
+ a.forEach((r,i)=>{
+  const li=document.createElement("li");if(r.name===me)li.className="me";
+  const no=document.createElement("span");no.className="no";no.textContent=i+1;
+  const nm=document.createElement("span");nm.className="nm";nm.textContent=String(r.name||"?");
+  const sm=document.createElement("small");sm.textContent="평균 "+(+r.spd||0)+"타 · 정확도 "+(+r.acc||0).toFixed(1)+"%";nm.appendChild(sm);
+  const sc=document.createElement("span");sc.className="sc";sc.textContent=(+r.score||0)+"점";
+  li.append(no,nm,sc);ol.appendChild(li);
+ });
+ $("bempty").classList.toggle("hide",a.length>0);
+}
+async function watch(c){
+ c=String(c);if(c===watching)return;
+ if(unsub){unsub();unsub=null;boardVis()}
+ watching=c;const fb=await fbInit();if(!fb||watching!==c)return;
+ const d=fb.d;$("bcode").textContent="코드 "+c;
+ const q=d.query(d.ref(fb.db,"games/"+c+"/scores"),d.orderByChild("score"),d.limitToLast(5));
+ unsub=d.onValue(q,s=>{const a=[];s.forEach(x=>{a.push(x.val())});a.reverse();drawBoard(a)},e=>{console.error(e);$("bempty").textContent="순위를 불러오지 못했어요. Firebase 규칙을 확인해 주세요.";drawBoard([])});
+ boardVis();
+}
+async function saveScore(c,entry){
+ const fb=await fbInit();if(!fb)return;
+ const d=fb.d;
+ try{await d.runTransaction(d.ref(fb.db,"games/"+c+"/scores/"+nkey(entry.name)),cur=>(!cur||entry.score>(+cur.score||0))?entry:undefined)}
+ catch(e){console.error(e);$("rflash").textContent="순위표에 기록하지 못했어요. 인터넷 연결을 확인해 주세요."}
+}
+function show(id){view=id;for(const s of ["setup","play","result"])$(s).classList.toggle("hide",s!==id);boardVis()}
+let starting=false;
+async function start(){
+ if(starting)return;
  const name=$("name").value.trim(),c=$("code").value;
- if(!name){$("sflash").textContent="닉네임을 먼저 적어 주세요.";$("name").focus();return}
- if(!/^\d{4}$/.test(c)){$("sflash").textContent="게임 코드는 숫자 4자리예요. 없으면 ‘새 코드 만들기’를 누르세요.";$("code").focus();return}
- store.set("tg-name",name);code=+c;list=pick(code);idx=0;res=[];flagged=false;
+ if(!name){show("setup");$("sflash").textContent="닉네임을 먼저 적어 주세요.";$("name").focus();return}
+ if(!/^\d{4}$/.test(c)){show("setup");$("sflash").textContent="게임 코드는 숫자 4자리예요. 없으면 ‘새 코드 만들기’를 누르세요.";$("code").focus();return}
+ starting=true;$("go").disabled=true;$("sflash").textContent="닉네임 확인 중…";
+ const r=await claimName(name);
+ starting=false;$("go").disabled=false;$("sflash").textContent="";
+ if(r==="taken"){show("setup");$("nhint").classList.add("bad");$("nhint").textContent=takenMsg(name);$("name").focus();$("name").select();return}
+ store.set("tg-name",name);code=+c;watch(c);list=pick(code);idx=0;res=[];flagged=false;
  try{history.replaceState(null,"","#r"+c)}catch(e){}
  $("title").textContent="게임 코드 "+c;$("tright").textContent=name;show("play");load();
 }
 $("go").addEventListener("click",start);
-for(const id of ["name","code"])$(id).addEventListener("keydown",e=>{if(e.key==="Enter")start()});
+for(const id of ["name","code"])$(id).addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing)start()});
+let nt=0;$("name").addEventListener("input",()=>{clearTimeout(nt);nt=setTimeout(hintName,500)});
+$("name").addEventListener("blur",hintName);
 function load(){
  inp.value="";t0=0;done=false;pending=false;$("pflash").textContent="";
  $("mnum").textContent=(idx+1)+"/"+N;$("prog").style.width=(idx/N*100)+"%";
@@ -217,6 +315,7 @@ function finish(){
  $("copybox").value=txt;$("copybox").classList.add("hide");$("rflash").textContent=flagged?"한 번에 여러 글자가 들어온 적이 있어 결과에 표시가 붙었어요.":"";
  const key="tg-best-"+code,prev=+store.get(key)||0;if(score>prev)store.set(key,score);
  $("best").textContent=prev?(score>prev?"이 코드 내 최고 기록 경신! (이전 "+prev+"점)":"이 코드 내 최고 기록: "+prev+"점"):"점수 = 평균 타수 × 정확도². 오타가 많으면 크게 깎여요.";
+ saveScore(code,{name,score,spd,acc:+(acc*100).toFixed(1),t:Date.now(),f:flagged});
  show("result");$("copy").focus();
 }
 $("copy").addEventListener("click",async()=>{
@@ -226,6 +325,8 @@ $("copy").addEventListener("click",async()=>{
 });
 $("again").addEventListener("click",()=>{$("code").value=code;start()});
 $("home").addEventListener("click",()=>{show("setup");$("title").textContent="대기실";$("tright").textContent="문장 5개"});
+if(h)watch(h[1]);
+if($("name").value)hintName();
 }
 </script>
 </body>
